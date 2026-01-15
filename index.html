@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>ビー玉万華鏡</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body{
+  margin:0;
+  overflow:hidden;
+  background:#000;
+}
+canvas{
+  position:absolute;
+  inset:0;
+  z-index:1;
+}
+#ui{
+  position:fixed;
+  bottom:15px;
+  left:50%;
+  transform:translateX(-50%);
+  display:flex;
+  gap:10px;
+  background:rgba(0,0,0,.65);
+  padding:12px 16px;
+  border-radius:12px;
+  z-index:1000;
+}
+label,button{
+  font-size:12px;
+  color:#fff;
+}
+label{
+  background:#333;
+  padding:6px 10px;
+  border-radius:6px;
+}
+input[type=file]{ display:none; }
+button{ padding:6px 10px; border-radius:6px; border:none; }
+</style>
+</head>
+
+<body>
+<div id="ui">
+  <label>
+    📷 写真を選ぶ
+    <input type="file" id="imgInput" accept="image/*">
+  </label>
+  <button id="gyroBtn">🌀 ジャイロON</button>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const imgInput = document.getElementById("imgInput");
+const gyroBtn = document.getElementById("gyroBtn");
+
+function resize(){
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+}
+resize();
+addEventListener("resize", resize);
+
+let img = null;
+
+// ===== ジャイロ =====
+let gx=0, gy=0;
+let pgx=0, pgy=0;
+let gyroOn=false;
+
+gyroBtn.addEventListener("click", async ()=>{
+  if(typeof DeviceOrientationEvent?.requestPermission === "function"){
+    const res = await DeviceOrientationEvent.requestPermission();
+    if(res!=="granted"){
+      alert("ジャイロが許可されていません");
+      return;
+    }
+  }
+  gyroOn=true;
+  gyroBtn.textContent="🌀 ジャイロON✔";
+});
+
+addEventListener("deviceorientation", e=>{
+  if(!gyroOn) return;
+  gx = e.gamma || 0;
+  gy = e.beta || 0;
+});
+
+// ===== 画像ロード =====
+imgInput.addEventListener("change", e=>{
+  const f = e.target.files[0];
+  if(!f) return;
+  img = new Image();
+  img.src = URL.createObjectURL(f);
+});
+
+// ===== パラメータ =====
+let angle = 0;
+let scale = 0.9;       // 初期を少し小さめに
+const SCALE_MIN = 0.7;
+const SCALE_MAX = 1.2;
+const SCALE_STEP = 0.01;
+const TILE = 2;         // タイル数も少し減らす
+
+// ===== 描画 =====
+function draw(){
+  requestAnimationFrame(draw);
+  if(!img) return;
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const cx = w/2;
+  const cy = h/2;
+  const r = Math.min(w,h)*0.42;  // 円半径を小さくして画面内に収まるように
+
+  ctx.clearRect(0,0,w,h);
+
+  const slices = 12;
+  const theta = Math.PI*2/slices;
+
+  const dx = gx - pgx;
+  const dy = gy - pgy;
+  const motion = Math.hypot(dx, dy);
+
+  // 動きがあるときだけ回転・拡大縮小
+  if(motion > 0.05){
+    angle += gx * 0.003;    // 回転も動きに連動
+    scale += motion * SCALE_STEP * (dx + dy > 0 ? 1 : -1);
+    scale = Math.min(SCALE_MAX, Math.max(SCALE_MIN, scale));
+  }
+
+  pgx = gx;
+  pgy = gy;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  const base = Math.max(r*2/img.width, r*2/img.height)*scale;
+
+  for(let i=0;i<slices;i++){
+    ctx.save();
+    ctx.rotate(i*theta + angle);
+
+    ctx.beginPath();
+    ctx.moveTo(0,0);
+    ctx.lineTo(r, -Math.tan(theta/2)*r);
+    ctx.lineTo(r,  Math.tan(theta/2)*r);
+    ctx.closePath();
+    ctx.clip();
+
+    if(i%2) ctx.scale(1,-1);
+
+    const iw = img.width*base;
+    const ih = img.height*base;
+
+    for(let x=-TILE;x<=TILE;x++){
+      for(let y=-TILE;y<=TILE;y++){
+        ctx.drawImage(
+          img,
+          -iw/2 + gx*6 + x*iw,
+          -ih/2 + gy*6 + y*ih,
+          iw, ih
+        );
+      }
+    }
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+draw();
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
